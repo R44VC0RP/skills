@@ -127,12 +127,25 @@ personal data to memory. Commit.
    file that was clean beforehand is reverted, and the revert is noted in the
    report.
 5. Commits `memory/`, archives the dream session, saves the run time and
-   sends the report's `Summary:` line to `$DREAM_NOTIFY` if set.
+   delivers the report's `Summary:` line.
 
-Settings (environment variables): `OPENCODE_CONFIG_DIR`, `DREAM_MODEL`
-(e.g. `anthropic/claude-opus-5-5#high`), `DREAM_NOTIFY` (a command that gets
-the summary as its last argument, e.g. `harkctl notify --title Dreaming`),
-`DREAM_WINDOW_HOURS` (first-run window, default 24).
+Settings (environment variables):
+
+- `OPENCODE_CONFIG_DIR`, and `DREAM_WINDOW_HOURS` for the first run's
+  window (default 24).
+- `DREAM_MODEL`, e.g. `anthropic/claude-opus-5-5#high`.
+- `DREAM_PARENT_SESSION`: run the dream as a child of this session, so it
+  never shows up as a top-level session. Without it, the dream is a
+  top-level session that gets archived after the run.
+- `DREAM_REPORT_SESSION`: post the summary into this session as a queued
+  message. Use it when the person has a personal-assistant session that
+  relays updates. Often this is the same session as `DREAM_PARENT_SESSION`.
+- `DREAM_NOTIFY`: any command that receives the summary as its last
+  argument (a push notifier, for example).
+
+Ask the person where results should go. If they have an assistant session,
+prefer it over push notifications, and schedule the run inside that
+assistant's quiet-hours window.
 
 Setup:
 

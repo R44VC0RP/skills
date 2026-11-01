@@ -3,6 +3,10 @@
 # See the opencode-memory skill for setup. Settings via environment:
 #   OPENCODE_CONFIG_DIR  config folder (default ~/.config/opencode)
 #   DREAM_MODEL          model for the dream run, provider/model#variant (optional)
+#   DREAM_PARENT_SESSION run the dream as a child of this session ID, so it stays
+#                        out of the top-level session list (optional)
+#   DREAM_REPORT_SESSION post the summary into this session as a queued message,
+#                        e.g. a personal-assistant session (optional)
 #   DREAM_NOTIFY         command that receives the summary as its last argument (optional)
 #   DREAM_WINDOW_HOURS   window for the first run (default 24)
 #   DREAM_PROMPT         prompt template (default: next to this script, then the skill)
@@ -26,6 +30,12 @@ find_prompt() {
 }
 
 notify() {
+  if [ -n "${DREAM_REPORT_SESSION:-}" ]; then
+    local body
+    body="$(python3 -c 'import json,sys;print(json.dumps({"text":sys.argv[1],"description":sys.argv[2],"delivery":"queue","resume":True}))' "$1" "Dream $DATE")"
+    opencode api POST "/api/session/$DREAM_REPORT_SESSION/synthetic" --data "$body" >/dev/null 2>&1 ||
+      echo "dream: posting to $DREAM_REPORT_SESSION failed" >&2
+  fi
   [ -n "${DREAM_NOTIFY:-}" ] || return 0
   sh -c "$DREAM_NOTIFY \"\$1\"" dream "$1" || echo "dream: notify failed" >&2
 }
@@ -73,14 +83,22 @@ for k in ["SINCE_ISO", "NOW_ISO", "SINCE_MS", "NOW_MS", "CONFIG_DIR",
 print(text)
 ' "$(find_prompt)")"
 
-MODEL_ARGS=()
-[ -n "${DREAM_MODEL:-}" ] && MODEL_ARGS=(--model "$DREAM_MODEL")
+RUN_ARGS=(--format json --auto)
+[ -n "${DREAM_MODEL:-}" ] && RUN_ARGS+=(--model "$DREAM_MODEL")
 cd "$CONFIG_DIR"
+SESSION_ID=""
+if [ -n "${DREAM_PARENT_SESSION:-}" ]; then
+  SESSION_ID="$(opencode api POST /api/session --data "$(python3 -c 'import json,sys;print(json.dumps({"parentID":sys.argv[1],"title":sys.argv[2]}))' "$DREAM_PARENT_SESSION" "Dreaming ⋅ $DATE")" |
+    python3 -c 'import json,sys;d=json.load(sys.stdin);print((d.get("data") or d)["id"])')"
+  RUN_ARGS+=(--session "$SESSION_ID")
+else
+  RUN_ARGS+=(--title "Dreaming ⋅ $DATE")
+fi
 set +e
-opencode run --format json --auto --title "Dreaming ⋅ $DATE" ${MODEL_ARGS[@]+"${MODEL_ARGS[@]}"} "$PROMPT" >"$LOG" 2>&1
+opencode run "${RUN_ARGS[@]}" "$PROMPT" >"$LOG" 2>&1
 STATUS=$?
 set -e
-SESSION_ID="$(grep -o '"sessionID":"ses_[A-Za-z0-9]*"' "$LOG" | head -1 | cut -d'"' -f4 || true)"
+[ -n "$SESSION_ID" ] || SESSION_ID="$(grep -o '"sessionID":"ses_[A-Za-z0-9]*"' "$LOG" | head -1 | cut -d'"' -f4 || true)"
 [ -n "$SESSION_ID" ] && opencode api PATCH "/api/session/$SESSION_ID" -d '{"archived":true}' >/dev/null 2>&1 || true
 
 REVERTED=""
@@ -107,5 +125,5 @@ if ! git -C "$CONFIG_DIR" diff --cached --quiet -- memory; then
 fi
 
 SUMMARY="$(grep -m1 '^Summary:' "$REPORT" | sed 's/^Summary: *//' || true)"
-notify "${SUMMARY:-Dream $DATE finished.}"
+notify "Dream $DATE: ${SUMMARY:-finished.} Report: $REPORT. To review or apply proposals, load the opencode-memory skill."
 echo "dream: done. Report: $REPORT"
