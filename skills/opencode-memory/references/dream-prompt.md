@@ -34,6 +34,8 @@ Use the `execute` tool:
   sessions newest first, with `updated` in epoch ms. Page with `cursor.next`
   until `updated` is older than {{SINCE_MS}}.
 - Skip sessions whose title starts with "Dreaming ⋅".
+- These tools don't show whether a session is archived, so don't report
+  sessions as left over or cluttering the list.
 - Review top-level sessions (no `parentID`) fully. These are the person's
   own conversations, where corrections happen. Review subagent sessions only
   when their parent shows a failed or disputed delegation.
